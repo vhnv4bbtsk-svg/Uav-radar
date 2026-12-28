@@ -1,0 +1,46 @@
+name: Build Unsigned IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unpack kit
+        run: |
+          mkdir kit
+          unzip -o *.zip -d kit
+          PROJECT_DIR=$(dirname "$(find kit -name "*.xcodeproj" | head -n 1)")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+        working-directory: ${{ env.PROJECT_DIR }}
+
+      - name: Build archive (unsigned)
+        run: |
+          cd "$PROJECT_DIR"
+          xcodebuild -project UAVRadar.xcodeproj -scheme UAVRadar -sdk iphoneos -configuration Release archive -archivePath build/UAVRadar.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY=
+
+      - name: Package IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R "$PROJECT_DIR/build/UAVRadar.xcarchive/Products/Applications/UAVRadar.app" build/Payload/
+          cd build/Payload
+          zip -qry ../UAVRadar.ipa .
+          cd ..
+          mv UAVRadar.ipa "$GITHUB_WORKSPACE/UAVRadar.ipa"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UAVRadar-ipa
+          path: UAVRadar.ipa
